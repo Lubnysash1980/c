@@ -5,3 +5,21 @@ node_modules/
 .env
 *.log
 node_modules/
+
+# Local environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+**/.secure_env/
+**/.ssh/
+**/id_rsa*
+**/id_ed25519*
+**/*.pem
+**/*.key
+
+# Local caches and data
+**/node_modules/
+**/__pycache__/
+**/*.py[cod]
+**/*.log
+**/cards.csv
