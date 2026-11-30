@@ -1,125 +1,106 @@
 #!/usr/bin/env node
 
-const express = require('express');
-const cors = require('cors');
-const axios = require('axios');
+const express = require("express");
+const cors = require("cors");
+const axios = require("axios");
 
 const app = express();
+app.disable("x-powered-by");
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "16kb" }));
 
-// Конфігурація
-const PARLIAMENT_URL = 'http://127.0.0.1:5000/api/command';
-const PORT = 3000;
+const PARLIAMENT_URL = process.env.PARLIAMENT_URL || "http://127.0.0.1:5000/api/command";
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "127.0.0.1";
 
-// Статистика
-let stats = {
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535");
+}
+
+const stats = {
     commands: 0,
     players: 0,
-    uptime: Date.now()
+    uptime: Date.now(),
 };
 
-// API Endpoints
-app.get('/health', (req, res) => {
-    res.json({ 
-        status: 'online', 
-        bot: 'Cybra Game Bot',
+app.get("/health", (_req, res) => {
+    res.json({
+        status: "online",
+        bot: "Cybra Game Bot",
         uptime: Math.floor((Date.now() - stats.uptime) / 1000),
-        commands: stats.commands 
+        commands: stats.commands,
     });
 });
 
-app.get('/api/status', (req, res) => {
+app.get("/api/status", (_req, res) => {
     res.json({
-        name: 'Cybra Game Bot',
-        version: '2.0.0',
+        name: "Cybra Game Bot",
+        version: "2.0.0",
         running: true,
         commands_processed: stats.commands,
         players: stats.players,
-        uptime: Math.floor((Date.now() - stats.uptime) / 1000)
+        uptime: Math.floor((Date.now() - stats.uptime) / 1000),
     });
 });
 
-app.post('/api/command', async (req, res) => {
-    const { command, playerId } = req.body;
-    stats.commands++;
-    
-    let response = '';
-    const cmd = command.toLowerCase();
-    
-    if (cmd.includes('ракетна') || cmd.includes('небезпека')) {
-        response = '🔴🔴🔴 РАКЕТНА НЕБЕЗПЕКА! 🔴🔴🔴\n⚠️ Терміново прямуйте в укриття!\n🚨 Система оповіщення активована!';
-    } 
-    else if (cmd.includes('захистити') || cmd.includes('захист')) {
-        response = '🛡️🛡️🛡️ ЗАХИСТ АКТИВОВАНО! 🛡️🛡️🛡️\n📧 lubnysash1980@gmail.com - ЗАХИЩЕНО\n📱 +380663181676 - ЗАХИЩЕНО\n🔐 Всі дані зашифровані';
+app.post("/api/command", async (req, res) => {
+    const { command } = req.body || {};
+    if (typeof command !== "string" || command.trim().length === 0) {
+        return res.status(400).json({ error: "command must be a non-empty string" });
     }
-    else if (cmd.includes('борг') || cmd.includes('погасити')) {
-        response = '💰💰💰 ФІНАНСОВА ОПЕРАЦІЯ 💰💰💰\n📋 Сума: 7365.08 UAH\n👤 Платник: Грабовський Олександр\n📅 Статус: ОБРОБЛЯЄТЬСЯ';
+    if (command.length > 500) {
+        return res.status(413).json({ error: "command is too long" });
     }
-    else if (cmd.includes('start')) {
-        stats.players++;
-        response = '🎮 ГРА РОЗПОЧАТА!\n🎯 Рівень: 1\n⭐ Досвід: 0\n💪 Бажаємо успіху!';
-    }
-    else if (cmd.includes('stop')) {
-        response = '⏹️ ГРА ЗУПИНЕНА!\n📊 Ваша статистика збережена';
-    }
-    else if (cmd.includes('status')) {
-        response = `🤖 СТАТУС БОТА:\n📊 Команд оброблено: ${stats.commands}\n👥 Гравців: ${stats.players}\n⏱️ Uptime: ${Math.floor((Date.now() - stats.uptime) / 60)} хв\n🔗 Парламент: ПІДКЛЮЧЕНО`;
-    }
-    else if (cmd.includes('parliament')) {
-        // Виклик парламенту
-        const query = cmd.replace('parliament', '').trim();
+
+    stats.commands += 1;
+    const cmd = command.trim().toLowerCase();
+    let response;
+
+    if (cmd.includes("захистити") || cmd.includes("захист") || cmd.includes("protect")) {
+        response = "Захист активовано. Персональні дані не відображаються у відповіді.";
+    } else if (cmd.includes("борг") || cmd.includes("погасити") || cmd.includes("debt") || cmd.includes("pay")) {
+        response = "Цей демонстраційний бот не обробляє платежі та не повертає платіжні реквізити.";
+    } else if (cmd.includes("start")) {
+        stats.players += 1;
+        response = "🎮 Гру розпочато. Рівень: 1. Досвід: 0.";
+    } else if (cmd.includes("stop")) {
+        response = "Гру зупинено. Статистику поточної сесії збережено.";
+    } else if (cmd.includes("status")) {
+        response = `Статус: online. Команд: ${stats.commands}. Гравців: ${stats.players}. Uptime: ${Math.floor((Date.now() - stats.uptime) / 60000)} хв.`;
+    } else if (cmd.includes("parliament")) {
+        const query = command.trim().replace(/parliament/i, "").trim();
         try {
-            const parliamentRes = await axios.post(PARLIAMENT_URL, { command: query || 'допомога' });
-            response = `🏛️ ВІДПОВІДЬ ПАРЛАМЕНТУ:\n${parliamentRes.data.response}`;
-        } catch (e) {
-            response = `❌ Помилка зв'язку з парламентом. Переконайтеся що парламент запущено на порту 5000`;
+            const parliamentResponse = await axios.post(
+                PARLIAMENT_URL,
+                { command: query || "допомога" },
+                { timeout: 5000 },
+            );
+            response = `Відповідь парламенту: ${parliamentResponse.data?.response || "відповідь отримано"}`;
+        } catch {
+            response = "Не вдалося зв'язатися з локальним сервісом парламенту.";
         }
+    } else if (cmd.includes("help")) {
+        response = "Доступні команди: start, stop, status, protect, debt, parliament [запит], help.";
+    } else {
+        response = "Невідома команда. Надішліть help для перегляду доступних команд.";
     }
-    else if (cmd.includes('help')) {
-        response = `📋 ДОСТУПНІ КОМАНДИ:\n🎮 start - почати гру\n⏹️ stop - зупинити гру\n📊 status - статус бота\n🔒 protect - захист акаунту\n💰 debt - перевірка боргу\n🏛️ parliament [запит] - звернення до парламенту\n❓ help - це повідомлення`;
-    }
-    else {
-        response = `🤖 Отримано команду: "${command}". Введіть "help" для списку команд`;
-    }
-    
-    res.json({ success: true, response: response, command: command });
-});
 
-app.post('/api/protect', (req, res) => {
-    res.json({ 
-        success: true, 
-        message: '🔒 Акаунт lubnysash1980@gmail.com та телефон +380663181676 захищено!\n🔐 Всі дані під надійним захистом' 
+    return res.json({
+        success: true,
+        response,
+        stats: {
+            commands: stats.commands,
+            players: stats.players,
+        },
     });
 });
 
-app.post('/api/debt', (req, res) => {
-    res.json({ 
-        success: true, 
-        message: '💰 ЗАБОРГОВАНІСТЬ: 7365.08 UAH\n👤 ПЛАТНИК: Грабовський Олександр Миколайович\n🏠 АДРЕСА: вул. Залізнична, буд. 65, кв. 3\n💳 IBAN: UA923204780000026003924886633' 
+if (require.main === module) {
+    app.listen(PORT, HOST, () => {
+        console.log(`CYBRA Game Bot listening at http://${HOST}:${PORT}`);
+        console.log(`Parliament endpoint: ${PARLIAMENT_URL}`);
     });
-});
-
-app.post('/api/pay', (req, res) => {
-    res.json({ 
-        success: true, 
-        message: '✅ ПЛАТІЖ УСПІШНО ОБРОБЛЕНО!\n💰 Сума: 7365.08 UAH\n📅 Дата: ' + new Date().toLocaleString() + '\n🧾 Статус: ВИКОНАНО' 
-    });
-});
-
-// Запуск сервера
-app.listen(PORT, () => {
-    console.log('\n╔══════════════════════════════════════════════════════════════════════════════╗');
-    console.log('║                                                                              ║');
-    console.log('║     🤖 CYBRA GAME BOT - ЗАПУЩЕНО!                                            ║');
-    console.log('║                                                                              ║');
-    console.log(`║     🌐 API: http://localhost:${PORT}                                          ║`);
-    console.log(`║     🏛️ Парламент: ${PARLIAMENT_URL}                                           ║`);
-    console.log('║     📡 Статус: 🟢 ONLINE                                                     ║');
-    console.log('║                                                                              ║');
-    console.log('╚══════════════════════════════════════════════════════════════════════════════╝');
-    console.log('\n📋 ДОСТУПНІ КОМАНДИ:');
-    console.log('   start, stop, status, protect, debt, pay, parliament [запит], help\n');
-});
+}
 
 module.exports = app;
+module.exports.stats = stats;
