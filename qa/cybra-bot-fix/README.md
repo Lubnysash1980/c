@@ -1,0 +1,3 @@
+# CYBRA — large bot isolated Fix audit
+Target: exact c main 1c3c75d9ef6a6d9b79cf6633b7796400c5c8c3e5. Do not run original legacy bot or import it: it contains live trading, dotenv, forced-entry, cooldown bypass and overlapping timers. No profitability module.
+The two actual legacy source copies have the same stray bracket at MODULE 60. The patch creates only an isolated candidate, never modifies the original entry point, and verifies it using node --check (syntax only). Static duplicate/function/timer/order counters are heuristic; not all duplicates are conflicts. Runtime and all real trades remain blocked. Canonical selection and reconciliation of competing strategy handlers require separate review.
