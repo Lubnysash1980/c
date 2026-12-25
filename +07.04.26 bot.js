@@ -3983,75 +3983,41 @@ if (global.__MODULE_33_LOADED__ && typeof global.startAIWorkers === 'function') 
 
   // ================== 3. ВИКОНАННЯ ОРДЕРА В СИМУЛЯЦІЇ ==================
   async function simulatePlaceOrder(side, quantity, price) {
-    // Перевірка достатності коштів для маржі (5% від вартості)
-    const requiredMargin = price * quantity * 0.05;
-    if (simState.balance < requiredMargin) {
-      console.log(`❌ SIM: Insufficient margin. Balance: ${simState.balance.toFixed(2)}, required: ${requiredMargin.toFixed(2)}`);
-      return null;
-    }
-
-    // Симуляція спреду та прослизання
+    // PAPER only: reject invalid inputs and charge the entry fee for both sides.
+    if (!['long','short'].includes(side) || !Number.isFinite(quantity) || quantity <= 0 ||
+        !Number.isFinite(price) || price <= 0 || !Number.isFinite(simState.balance) || simState.balance <= 0) return null;
     const spreadCost = price * SIM_CFG.SPREAD;
     const slippage = price * SIM_CFG.SLIPPAGE_FACTOR * (Math.random() - 0.5);
-    let executionPrice = side === 'long' ? price + spreadCost/2 : price - spreadCost/2;
-    executionPrice += slippage;
-    executionPrice = Math.max(executionPrice, 1e-8);
-
-    // Комісія (тейкер)
-    const fee = executionPrice * quantity * SIM_CFG.FEE_TAKER;
-    const totalCost = executionPrice * quantity + fee;
-    if (side === 'long' && simState.balance < totalCost) {
-      console.log(`❌ SIM: Insufficient balance for long. Balance: ${simState.balance.toFixed(2)}, need: ${totalCost.toFixed(2)}`);
+    const executionPrice = Math.max(side === 'long' ? price + spreadCost / 2 + slippage : price - spreadCost / 2 + slippage, 1e-8);
+    const notional = executionPrice * quantity;
+    const fee = notional * SIM_CFG.FEE_TAKER;
+    const margin = side === 'short' ? notional * 0.05 : 0;
+    const debit = side === 'long' ? notional + fee : margin + fee;
+    if (![executionPrice,notional,fee,margin,debit].every(Number.isFinite) || fee < 0 || debit <= 0 || simState.balance < debit) {
+      console.log("SIM: insufficient or invalid paper collateral");
       return null;
     }
-
-    // Виконуємо ордер
-    if (side === 'long') {
-      simState.balance -= totalCost;
-      simState.positions.push({
-        side: 'long',
-        entryPrice: executionPrice,
-        quantity: quantity,
-        timestamp: Date.now(),
-        fee: fee
-      });
-    } else { // short
-      // Для шорту потрібна маржа, баланс блокується
-      simState.balance -= requiredMargin;
-      simState.positions.push({
-        side: 'short',
-        entryPrice: executionPrice,
-        quantity: quantity,
-        timestamp: Date.now(),
-        fee: fee
-      });
-    }
-
-    console.log(`✅ SIM ORDER: ${side.toUpperCase()} ${quantity} @ ${executionPrice.toFixed(8)} (fee: ${fee.toFixed(4)})`);
-    console.log(`   Balance after: ${simState.balance.toFixed(2)}`);
-    return { price: executionPrice, quantity, fee };
+    simState.balance -= debit;
+    simState.positions.push({side,entryPrice:executionPrice,quantity,timestamp:Date.now(),fee,margin,closed:false});
+    return {price:executionPrice,quantity,fee};
   }
 
-  // Функція для закриття позицій (викликається при TP/SL або вручну)
   function closePosition(position, currentPrice, reason = 'MANUAL') {
-    const { side, entryPrice, quantity, fee: entryFee } = position;
-    let pnl = 0;
-    let exitFee = 0;
-    if (side === 'long') {
-      pnl = (currentPrice - entryPrice) * quantity;
-      exitFee = currentPrice * quantity * SIM_CFG.FEE_TAKER;
-      simState.balance += currentPrice * quantity - exitFee;
-    } else { // short
-      pnl = (entryPrice - currentPrice) * quantity;
-      exitFee = currentPrice * quantity * SIM_CFG.FEE_TAKER;
-      simState.balance += (entryPrice * quantity) - (currentPrice * quantity) - exitFee;
-    }
-    const totalPnL = pnl - entryFee - exitFee;
-    console.log(`💰 SIM CLOSE ${side.toUpperCase()} (${reason}): PnL = ${totalPnL.toFixed(4)} (${((totalPnL/(entryPrice*quantity))*100).toFixed(2)}%)`);
-    simState.trades.push({
-      side, entryPrice, exitPrice: currentPrice, quantity, pnl: totalPnL,
-      timestamp: Date.now(), reason
-    });
+    // PAPER only: principal/margin returned once; both entry and exit fees accounted once.
+    if (!position || position.closed || !simState.positions.includes(position) ||
+        !['long','short'].includes(position.side) || !Number.isFinite(currentPrice) || currentPrice <= 0) return null;
+    const {side,entryPrice,quantity,fee:entryFee,margin} = position;
+    if (![entryPrice,quantity,entryFee,margin,simState.balance].every(Number.isFinite) ||
+        entryPrice <= 0 || quantity <= 0 || entryFee < 0 || margin < 0) return null;
+    const pnl = (side === 'long' ? currentPrice-entryPrice : entryPrice-currentPrice) * quantity;
+    const exitFee = currentPrice * quantity * SIM_CFG.FEE_TAKER;
+    const credit = side === 'long' ? currentPrice*quantity-exitFee : margin+pnl-exitFee;
+    const totalPnL = pnl-entryFee-exitFee;
+    const nextBalance = simState.balance+credit;
+    if (![pnl,exitFee,credit,totalPnL,nextBalance].every(Number.isFinite) || exitFee < 0) return null;
+    simState.balance = nextBalance;
+    position.closed = true;
+    simState.trades.push({side,entryPrice,exitPrice:currentPrice,quantity,pnl:totalPnL,timestamp:Date.now(),reason});
     return totalPnL;
   }
 
@@ -4072,7 +4038,7 @@ if (global.__MODULE_33_LOADED__ && typeof global.startAIWorkers === 'function') 
         if (price >= pos.entryPrice * (1 + slPercent)) { shouldClose = true; reason = 'SL'; }
       }
       if (shouldClose) {
-        closePosition(pos, price, reason);
+        if (closePosition(pos, price, reason) === null) continue;
         simState.positions.splice(i, 1);
         i--;
         closedAny = true;
@@ -5689,7 +5655,7 @@ if (global.__MODULE_33_LOADED__ && typeof global.startAIWorkers === 'function') 
 })();
 
 
-[// ================== MODULE 60: REAL TRADING FINAL FIX ==================
+// ================== MODULE 60: REAL TRADING FINAL FIX ==================
 (function initModule60() {
   if (global.__MODULE_60_LOADED__) return;
   global.__MODULE_60_LOADED__ = true;
