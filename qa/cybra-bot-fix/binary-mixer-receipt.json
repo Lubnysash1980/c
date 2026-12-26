@@ -1,0 +1,61 @@
+{
+  "format": "CYBRA_MAIN_BOT_V87_BINARY_MIXER_RECEIPT_V1",
+  "base": "2c14531cfb20b7138844efed8eedde15b517ed98",
+  "scope": "data_read_only_guard_mode",
+  "new_files": {
+    "bottb/chain-guard/chain-guard.mjs": "d21034507b9ae388c323dbd760dd12f16fc78027dd23292a161d2f2385989647",
+    "bottb/chain-guard/binary-mixer.mjs": "195b5ccb4bb4a72b62c7ce5a466a6ca476b286dc27f7fc320e5b732e873370e2",
+    "qa/cybra-bot-fix/binary-mixer.test.mjs": "a81619b7a1d9dbe83c436e2d00241439767b9e5427ce0dd3165d92d354e48521",
+    "bottb/chain-guard/README.md": "6914c2531b49b73adc154b11eacf55a4bd2ce9024103ca8d137a771187cf82f5"
+  },
+  "preserved_tests_sha256": "6931102a71b6d32d25689eb54839907fc94194e6590d3a6f0206fa96c27f7815",
+  "legacy_source_unchanged": true,
+  "local_pass": 12,
+  "module41_cases": 16,
+  "test_log_sha256": "6c5c0210d8185a36803bfdae0027b6d830fc4674aced295c9a16bf012eebcead",
+  "module41_receipt_sha256": "cd221c2d1e4762c2a8b89eee7be28c7b1551f2f00f4b2aa54e5aee86d107bcb8",
+  "public_chain": {
+    "format": "CYBRA_BOT_BSC_FINALIZED_V1",
+    "network": "BSC_MAINNET_READ_ONLY",
+    "chain_id": 56,
+    "nonce": "0x543a5b18b80ff5ad85ea6e1c5b949c5179f38e7ac4c8d7c5ac38e1785a3e30ac",
+    "build": "CYBRA_V85_ORIGINAL_BOT_GUARD",
+    "providers": [
+      "bsc-dataseed.bnbchain.org",
+      "bsc-rpc.publicnode.com"
+    ],
+    "financial_posting": false,
+    "live_order": false,
+    "market_direction_verified": false,
+    "status": "PASS",
+    "binary_mixer": {
+      "format": "CYBRA_BINARY_MIXER_V1",
+      "data_only": true,
+      "parallel_stage_pairs": 2,
+      "block_sha256": "f0947b3bb2c1d741c95bfa79991d2dc65b79619de4709a942ff9518ba2517098",
+      "parent_sha256": "56e3e194602825af92ba833d155c3c5663efd22617add332c4c9c9f1809712d6",
+      "ordered_tx_hashes_verified": true
+    },
+    "checkpoint": {
+      "height": 141508006,
+      "hash": "0x8fc2640f44f626bdd8c9751d02ece0c9e99682a6b8deef195d732f027c1677f1",
+      "parent_hash": "0x6172968a7452943e40bd4c54091a06c03e6df901583e14326b3fa692dc9bd49b",
+      "timestamp_ms": 1798246480000,
+      "transaction_count": 80,
+      "gas_used": 16550239,
+      "gas_limit": 80000000,
+      "binary_sha256": "f0947b3bb2c1d741c95bfa79991d2dc65b79619de4709a942ff9518ba2517098",
+      "binary_bytes": 2661
+    },
+    "checked_ms": 1798246483847,
+    "expires_ms": 1798246543847,
+    "independent_reads": 2,
+    "parent_matched": true,
+    "retest_matched": true,
+    "receipt_sha256": "156bc235f841f7513272597afc673fa6e0c3f23321b9a3a0f4f5457887014f58"
+  },
+  "full_legacy_runtime_executed": false,
+  "financial_posting": false,
+  "live_order": false,
+  "production_ready": false
+}

@@ -7,3 +7,6 @@
 - `npm run test:trade-guard`: автономна перевірка без мережі.
 
 MAINNET тут означає публічний блокчейн read-only; **live_order=false, financial_posting=false**. Вмикання бойового циклу потребує незалежного аудиту ВСІХ точок placeOrder/force-entry, реальної звірки позицій і окремого допуску. Немає обходу перевірок, автоматичного merge, dispatch або PM2. 
+
+## V87 Binary Mixer
+Data-only compact binary SHA encoding of ordered transaction hashes and exact uint256 values; independently compare two providers, parallelize block/parent (2 pairs) and three wallet block reads (3 pairs), RETEST remains mandatory. Same explicit guarded entry, not a financial mixer. No normal legacy mode or original bot source modified. Run `node --test qa/cybra-bot-fix/chain-guard.test.mjs qa/cybra-bot-fix/binary-mixer.test.mjs`.

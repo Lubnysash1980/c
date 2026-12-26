@@ -1,3 +1,4 @@
+import {qaBinaryMixer} from './binary-mixer.mjs';
 // V85: actual public BSC finalized checkpoint, plus separate PAPER noise gate.
 // A block is evidence of chain state, never buy/sell evidence for a CEX market.
 const bcProviders=['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com'];
@@ -17,18 +18,17 @@ export async function qaBotChainObservation({transport=fetch,clock=Date.now,nonc
  const base={format:'CYBRA_BOT_BSC_FINALIZED_V1',network:'BSC_MAINNET_READ_ONLY',chain_id:56,nonce,build,providers:bcProviders.map(x=>new URL(x).hostname),financial_posting:false,live_order:false,market_direction_verified:false};
  const rpcs=bcProviders.map(x=>bcRpc(x,transport)),both=(m,p)=>Promise.all(rpcs.map(call=>call(m,p)));
  const qty=x=>typeof x==='string'&&bcQuantity.test(x)&&BigInt(x)<=BigInt(Number.MAX_SAFE_INTEGER);
- function project(x){if(!x||![x.number,x.timestamp,x.gasUsed,x.gasLimit].every(qty)||!bcHex.test(x.hash)||!bcHex.test(x.parentHash)||!Array.isArray(x.transactions)||x.transactions.length>10000||!x.transactions.every(h=>typeof h==='string'&&bcHex.test(h)))throw Error('BLOCK_SCHEMA');const gas=Number(BigInt(x.gasUsed)),limit=Number(BigInt(x.gasLimit));if(limit<=0||gas>limit)throw Error('BLOCK_GAS');return {height:Number(BigInt(x.number)),hash:x.hash.toLowerCase(),parent_hash:x.parentHash.toLowerCase(),timestamp_ms:Number(BigInt(x.timestamp))*1000,transaction_count:x.transactions.length,gas_used:gas,gas_limit:limit};}
+ async function project(x){if(!x||![x.number,x.timestamp,x.gasUsed,x.gasLimit].every(qty)||!bcHex.test(x.hash)||!bcHex.test(x.parentHash)||!Array.isArray(x.transactions)||x.transactions.length>10000||!x.transactions.every(h=>typeof h==='string'&&bcHex.test(h)))throw Error('BLOCK_SCHEMA');const gas=Number(BigInt(x.gasUsed)),limit=Number(BigInt(x.gasLimit));if(limit<=0||gas>limit)throw Error('BLOCK_GAS');const p={height:Number(BigInt(x.number)),hash:x.hash.toLowerCase(),parent_hash:x.parentHash.toLowerCase(),timestamp_ms:Number(BigInt(x.timestamp))*1000,transaction_count:x.transactions.length,gas_used:gas,gas_limit:limit};const mix=await qaBinaryMixer.block(p,x.transactions);return {...p,binary_sha256:mix.sha256,binary_bytes:mix.bytes};}
  try{
   const chains=await both('eth_chainId',[]);if(!chains.every(x=>qty(x)&&BigInt(x)===56n))throw Error('CHAIN_MISMATCH');
-  const tips=(await both('eth_getBlockByNumber',['finalized',false])).map(project),h=Math.min(...tips.map(x=>x.height));if(h<1||Math.abs(tips[0].height-tips[1].height)>128)throw Error('FINALIZED_LAG');
-  const at='0x'+h.toString(16),rows=(await both('eth_getBlockByNumber',[at,false])).map(project),equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const tips=await Promise.all((await both('eth_getBlockByNumber',['finalized',false])).map(project)),h=Math.min(...tips.map(x=>x.height));if(h<1||Math.abs(tips[0].height-tips[1].height)>128)throw Error('FINALIZED_LAG');
+  const at='0x'+h.toString(16),parent='0x'+(h-1).toString(16),[rows,prev]=await qaBinaryMixer.batch([at,parent],async tag=>Promise.all((await both('eth_getBlockByNumber',[tag,false])).map(project)),2),equal=(a,b)=>a.binary_sha256===b.binary_sha256&&JSON.stringify(a)===JSON.stringify(b);
   if(!equal(rows[0],rows[1])||rows[0].height!==h||tips.some(t=>t.height===h&&!equal(t,rows[0])))throw Error('FINALIZED_DISAGREEMENT');
-  const prev=(await both('eth_getBlockByNumber',['0x'+(h-1).toString(16),false])).map(project);
   if(!equal(prev[0],prev[1])||prev[0].height!==h-1||prev[0].hash!==rows[0].parent_hash||prev[0].timestamp_ms>rows[0].timestamp_ms)throw Error('PARENT_DISAGREEMENT');
-  const retest=(await both('eth_getBlockByNumber',[at,false])).map(project);
+  const retest=await Promise.all((await both('eth_getBlockByNumber',[at,false])).map(project));
   if(retest.some(x=>!equal(x,rows[0])))throw Error('FINALIZED_CHANGED');
   const checked_ms=clock();if(!Number.isSafeInteger(checked_ms)||checked_ms-rows[0].timestamp_ms>120000||rows[0].timestamp_ms>checked_ms+2000)throw Error('FINALIZED_STALE');
-  const summary={...base,status:'PASS',checkpoint:rows[0],checked_ms,expires_ms:checked_ms+60000,independent_reads:2,parent_matched:true,retest_matched:true};
+  const summary={...base,status:'PASS',binary_mixer:{format:'CYBRA_BINARY_MIXER_V1',data_only:true,parallel_stage_pairs:2,block_sha256:rows[0].binary_sha256,parent_sha256:prev[0].binary_sha256,ordered_tx_hashes_verified:true},checkpoint:rows[0],checked_ms,expires_ms:checked_ms+60000,independent_reads:2,parent_matched:true,retest_matched:true};
   return {...summary,receipt_sha256:await bcSha(summary)};
  }catch(e){return {...base,status:'BLOCKED',reason:/^(RPC_|BLOCK_|CHAIN_|FINALIZED_|PARENT_)[A-Z0-9_]+$/.test(e.message)?e.message:'RPC_UNAVAILABLE',checked_ms:clock()};}
 }
@@ -78,14 +78,15 @@ export async function qaWalletFlowObservation({cold,hot,token=null,anchor=null,n
   const h=cp.checkpoint.height,end=anchor===null?h:anchor,start=end-2;if(!Number.isSafeInteger(end)||start<1||end>h||h-end>5000)throw Error('RANGE');
   const direction=(from,to)=>from===cold&&to===hot?'COLD_TO_HOT':from===hot&&to===cold?'HOT_TO_COLD':null;
   const txQty=x=>typeof x==='string'&&flowValue.test(x);
-  function full(x,n){
+  async function full(x,n){
    if(!x||!bcQuantity.test(x.number)||Number(BigInt(x.number))!==n||!bcHex.test(x.hash)||!bcHex.test(x.parentHash)||!Array.isArray(x.transactions)||x.transactions.length>10000)throw Error('FULL_BLOCK_SCHEMA');
    const seen=new Set(),txs=x.transactions.map(t=>{if(!t||!bcHex.test(t.hash)||!good(t.from)||t.to!==null&&!flowAddress.test(t.to)||!txQty(t.value)||seen.has(t.hash.toLowerCase()))throw Error('TX_SCHEMA');seen.add(t.hash.toLowerCase());return {hash:t.hash.toLowerCase(),from:t.from.toLowerCase(),to:t.to?.toLowerCase()??null,value:BigInt(t.value).toString()};});
-   return {hash:x.hash.toLowerCase(),parent_hash:x.parentHash.toLowerCase(),txs};
+   const p={hash:x.hash.toLowerCase(),parent_hash:x.parentHash.toLowerCase(),txs};const mix=await qaBinaryMixer.transactions(p);return {...p,binary_sha256:mix.sha256,binary_bytes:mix.bytes};
   }
   const events=[];let prev=anchor===null?cp.checkpoint.hash:null,scanned=0,candidates=0,endHash=null;
-  for(let height=end;height>=start;height--){
-   const tag='0x'+height.toString(16),b=(await both('eth_getBlockByNumber',[tag,true])).map(x=>full(x,height));
+  const heights=Array.from({length:3},(_,i)=>end-i),packed=await qaBinaryMixer.batch(heights,async height=>Promise.all((await both('eth_getBlockByNumber',['0x'+height.toString(16),true])).map(x=>full(x,height))),3),binary_blocks=[];
+  for(let i=0;i<heights.length;i++){const height=heights[i],b=packed[i];
+   if(b[0].binary_sha256!==b[1].binary_sha256)throw Error('BLOCK_BINARY_DISAGREEMENT');binary_blocks.push({height,sha256:b[0].binary_sha256,bytes:b[0].binary_bytes});
    if(!same(b[0],b[1])||prev!==null&&b[0].hash!==prev)throw Error('BLOCK_PAIR_DISAGREEMENT');if(endHash===null)endHash=b[0].hash;prev=b[0].parent_hash;scanned+=b[0].txs.length;
    for(const tx of b[0].txs){
     if(token?tx.from!==cold&&tx.from!==hot:!direction(tx.from,tx.to)||tx.value==='0')continue;
@@ -111,7 +112,7 @@ export async function qaWalletFlowObservation({cold,hot,token=null,anchor=null,n
   let decimals=18;
   if(token){decimals=null;try{const ds=await both('eth_call',[{to:token,data:'0x313ce567'},'0x'+end.toString(16)]);if(ds.every(x=>bcHex.test(x)&&BigInt(x)<=255n)&&ds[0].toLowerCase()===ds[1].toLowerCase())decimals=Number(BigInt(ds[0]));}catch{}}
   const totals={};for(const d of ['COLD_TO_HOT','HOT_TO_COLD']){const list=events.filter(e=>e.direction===d);totals[d]={count:list.length,amount_raw:list.reduce((n,e)=>n+BigInt(e.amount_raw),0n).toString()};}
-  const checked_ms=clock(),core={...base,status:'PASS',checkpoint_height:end,checkpoint_hash:endHash,current_window:anchor===null,current_finalized_height:h,from_height:start,to_height:end,blocks:3,transactions_scanned:scanned,candidate_receipts:candidates,decimals,events,totals,checked_ms,expires_ms:checked_ms+60000,reaction:events.length?'FLOW_OBSERVED_REVIEW_NEW_ENTRY':'NO_PAIR_TRANSFER_IN_THIS_RANGE',coverage:'EXACT_3_FINALIZED_BLOCKS_NOT_FULL_HISTORY',native_internal_transfers_covered:false,third_party_erc20_transfer_from_covered:false};
+  const checked_ms=clock(),core={...base,status:'PASS',binary_mixer:{format:'CYBRA_BINARY_MIXER_V1',data_only:true,parallel_block_pairs:3,blocks:binary_blocks},checkpoint_height:end,checkpoint_hash:endHash,current_window:anchor===null,current_finalized_height:h,from_height:start,to_height:end,blocks:3,transactions_scanned:scanned,candidate_receipts:candidates,decimals,events,totals,checked_ms,expires_ms:checked_ms+60000,reaction:events.length?'FLOW_OBSERVED_REVIEW_NEW_ENTRY':'NO_PAIR_TRANSFER_IN_THIS_RANGE',coverage:'EXACT_3_FINALIZED_BLOCKS_NOT_FULL_HISTORY',native_internal_transfers_covered:false,third_party_erc20_transfer_from_covered:false};
   return {...core,receipt_sha256:await bcSha(core)};
  }catch(e){return {...base,status:'BLOCKED',reason:/^(CHECKPOINT_|RPC_|FULL_|TX_|BLOCK_|RECEIPT_|TRANSFER_|CANDIDATE_|RANGE)[A-Z0-9_]*$/.test(e.message)?e.message:'FLOW_UNAVAILABLE',checked_ms:clock(),reaction:'HOLD_NEW_ENTRIES_NO_MARKET_DIRECTION'};}
 }
