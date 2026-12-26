@@ -9,16 +9,25 @@
  * ╚═══════════════════════════════════════════════════════════════════════════════╝
  */
 
-import WebSocket from "ws";
 import crypto from "crypto";
 import fs from "fs";
 import readline from "readline";
-import "dotenv/config";
 import { exec } from "child_process";
 import https from "https";
 import path from "path";
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
+
+// Explicit isolated V85 guard entry. Normal legacy mode retains its existing
+// dependency setup and all original trading logic; this command never reaches it.
+if (process.argv[2] === '--cybra-guard') {
+    const { runGuardCli } = await import('./bottb/chain-guard/cli.mjs');
+    const result = await runGuardCli(process.argv.slice(3));
+    await new Promise(resolve => process.stdout.write(JSON.stringify(result) + '\n', resolve));
+    process.exit(result.status === 'BLOCKED' ? 1 : 0);
+}
+const { default: WebSocket } = await import('ws');
+await import('dotenv/config');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

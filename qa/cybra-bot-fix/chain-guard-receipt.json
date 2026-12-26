@@ -1,0 +1,78 @@
+{
+  "format": "CYBRA_MAIN_BOT_GUARD_RECEIPT_V1",
+  "source_candidate": "44a5d5b6d1eeb9999977adb6e952b1ce7cf7e023",
+  "main_base": "1c3c75d9ef6a6d9b79cf6633b7796400c5c8c3e5",
+  "source_files": {
+    "cybra_trading_bot.mjs": "f34fd3248af8c8f744aa1849b3b9cfdba7c57136dcc64ffb1b746fcb97eac015",
+    "package.json": "6c9a954e443ccc42df5010f708ffe6bd2117166f8fcfeac24b39bf14b0c43236",
+    "bottb/chain-guard/chain-guard.mjs": "19c9aa292b57179473d744d52feb3d2ecd38a0efab2cb05a44d8bdc5265e4eef",
+    "bottb/chain-guard/original-paper.mjs": "fd4bece4fefede0311efd9e3811fb8bac86fe2e13e22c86ceb10cd7a7174e2a8",
+    "bottb/chain-guard/cli.mjs": "49e895a17ada50aa3e0ad0d177bdaec444610dd028243a45b7a90248e4545afb",
+    "bottb/chain-guard/README.md": "baa4f36c5a03c7aa3c80bffc7cdabf48da5a6f69f51600f61b7484c14a7e2d2a",
+    "qa/cybra-bot-fix/chain-guard.test.mjs": "6931102a71b6d32d25689eb54839907fc94194e6590d3a6f0206fa96c27f7815"
+  },
+  "unchanged_legacy": {
+    "bottb/bot.js": "69257a1f5dc61c65352bef315ec9ea1db09208af596580658d862fc5322fcea9",
+    "+07.04.26 bot.js": "a37b537bdc84ab34dac55290891c156214a1af3b255f8c7790f2fae47ef0a96f"
+  },
+  "new_tests": 8,
+  "new_pass": 8,
+  "new_log_sha256": "3dc77417738e68903aa8824f99df544aadbc8dc3206f5a389315fd6e84e6f2d1",
+  "module41_cases": 16,
+  "module41_receipt_sha256": "cd221c2d1e4762c2a8b89eee7be28c7b1551f2f00f4b2aa54e5aee86d107bcb8",
+  "paper": {
+    "scope": "CYBRA_V85_ORIGINAL_BOT_GUARD",
+    "status": "PASS",
+    "mode": "PAPER_FIXTURE",
+    "accepted": 173,
+    "rejected": 7,
+    "new_entry_blocks": 20,
+    "opened": 10,
+    "closed": 10,
+    "open": null,
+    "cash": 9973.806364162667,
+    "clean_pnl": -16.838923379515183,
+    "owner_pool": 9.354712457821478,
+    "fees": 7.985805136188647,
+    "accounting_reconciled": true,
+    "live_order": false,
+    "financial_posting": false,
+    "runtime_dispatch": false
+  },
+  "public_bsc_read_only": {
+    "format": "CYBRA_BOT_BSC_FINALIZED_V1",
+    "network": "BSC_MAINNET_READ_ONLY",
+    "chain_id": 56,
+    "nonce": "0x0c237da89e2a482890152b0798e12827b5c497052dceb3fa99eec27ba96104c0",
+    "build": "CYBRA_V85_ORIGINAL_BOT_GUARD",
+    "providers": [
+      "bsc-dataseed.bnbchain.org",
+      "bsc-rpc.publicnode.com"
+    ],
+    "financial_posting": false,
+    "live_order": false,
+    "market_direction_verified": false,
+    "status": "PASS",
+    "checkpoint": {
+      "height": 141505695,
+      "hash": "0xa2bb69ca7ee52aac63f8d656629b0f24a9a61c9e926e35288139e6adb0d28cf2",
+      "parent_hash": "0xa078d5c0464eefd8fde60424044747b3ed982d7a95c8615a456ca84214fae033",
+      "timestamp_ms": 1798245440000,
+      "transaction_count": 72,
+      "gas_used": 27334314,
+      "gas_limit": 80000000
+    },
+    "checked_ms": 1798245442046,
+    "expires_ms": 1798245502046,
+    "independent_reads": 2,
+    "parent_matched": true,
+    "retest_matched": true,
+    "receipt_sha256": "142c26a6f80d48a55c1a392f1803fff347b87a9eb3f11a99e3848d1a85e5e099"
+  },
+  "normal_legacy_runtime_executed": false,
+  "mainnet_orders": false,
+  "financial_posting": false,
+  "runtime_dispatch": false,
+  "production_ready": false,
+  "independent_approval_verified": false
+}
